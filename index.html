@@ -74,6 +74,10 @@
 
       <!-- Sélecteur Mode Réel / Simulation -->
       <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-undo-action" onclick="undoLastAction()" disabled class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-brand-900/70 hover:bg-brand-900 disabled:opacity-40 disabled:pointer-events-none border border-brand-700 text-brand-100 transition flex items-center gap-1" title="Annuler la dernière action">
+          <span>↩</span>
+          <span>Annuler</span>
+        </button>
         <div id="sync-status-pill" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-brand-900/80 border border-brand-700 text-brand-100 flex items-center gap-1.5" title="État de synchronisation d'équipe">
           <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="sync-label">Connexion équipe...</span>
@@ -191,9 +195,6 @@
           </button>
           <button onclick="openZonesModal()" class="px-3 py-2.5 rounded-xl border border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100 text-xs font-bold transition">
             📍 Gérer les zones
-          </button>
-          <button onclick="resetDemoData()" class="px-3 py-2.5 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-100 text-xs font-semibold transition">
-            ↺ Démo
           </button>
           <button onclick="openHorseModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition">
             + Ajouter un cheval
@@ -318,6 +319,9 @@
   <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2.5">
     <span id="toast-icon">✅</span>
     <span id="toast-msg">Action enregistrée</span>
+    <button id="toast-undo-btn" type="button" onclick="undoLastAction()" class="hidden ml-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-gray-950 text-xs font-extrabold transition">
+      ↩ Annuler
+    </button>
   </div>
 
   <!-- ==================== MODAL 1 : CHANGEMENT DE VILLE ==================== -->
@@ -741,7 +745,8 @@
       horses: [],
       zones: ['Grand Pré', 'Écurie Principale', 'Paddocks Haut'],
       breeds: [...DEFAULT_BREEDS],
-      rugCatalog: [...DEFAULT_RUG_CATALOG]
+      rugCatalog: [...DEFAULT_RUG_CATALOG],
+      hiddenBuiltInRugs: []
     };
 
     let teamPin = DEFAULT_TEAM_PIN;
@@ -755,6 +760,83 @@
     let isApplyingRemoteSnapshot = false;
     let cloudSyncEnabled = false;
     let cloudSaveTimer = null;
+    let undoStack = [];
+    const MAX_UNDO_STEPS = 15;
+
+    // ==================== HISTORIQUE ANNULER (UNDO) ====================
+    function cloneSnapshot() {
+      return JSON.stringify({
+        location: state.location,
+        horses: state.horses,
+        zones: state.zones,
+        breeds: state.breeds,
+        rugCatalog: state.rugCatalog,
+        hiddenBuiltInRugs: state.hiddenBuiltInRugs
+      });
+    }
+
+    function recordUndoSnapshot(actionLabel = 'Action') {
+      undoStack.push({
+        label: actionLabel,
+        snapshot: cloneSnapshot()
+      });
+      if (undoStack.length > MAX_UNDO_STEPS) {
+        undoStack.shift();
+      }
+      updateUndoButtonUI();
+    }
+
+    function updateUndoButtonUI() {
+      const btn = document.getElementById('btn-undo-action');
+      if (!btn) return;
+      if (undoStack.length > 0) {
+        const lastLabel = undoStack[undoStack.length - 1].label;
+        btn.disabled = false;
+        btn.title = `Annuler : ${lastLabel}`;
+      } else {
+        btn.disabled = true;
+        btn.title = 'Rien à annuler';
+      }
+    }
+
+    function undoLastAction() {
+      if (undoStack.length === 0) {
+        showToast('Aucune action récente à annuler', 'ℹ️');
+        return;
+      }
+      const entry = undoStack.pop();
+      try {
+        const restored = JSON.parse(entry.snapshot);
+        state.location = restored.location || state.location;
+        state.horses = (restored.horses || []).map(migrateHorseSchema);
+        state.zones = restored.zones || ['Grand Pré'];
+        state.breeds = restored.breeds || [...DEFAULT_BREEDS];
+        state.hiddenBuiltInRugs = Array.isArray(restored.hiddenBuiltInRugs) ? restored.hiddenBuiltInRugs : [];
+        state.rugCatalog = restored.rugCatalog || DEFAULT_RUG_CATALOG.filter(r => !state.hiddenBuiltInRugs.includes(r.id));
+        sortHorsesAlphabetically();
+
+        const locEl = document.getElementById('location-label');
+        if (locEl && state.location?.name) locEl.textContent = state.location.name;
+
+        saveState();
+        renderAll();
+        if (!document.getElementById('modal-catalog').classList.contains('hidden')) {
+          renderCatalogList();
+        }
+        if (!document.getElementById('modal-zones').classList.contains('hidden')) {
+          renderZonesManagerList();
+        }
+        updateUndoButtonUI();
+        showToast(`Annulé : ${entry.label}`, '↩', false);
+      } catch (e) {
+        updateUndoButtonUI();
+        showToast('Impossible de restaurer cet état', '⚠️');
+      }
+    }
+
+    function sortHorsesAlphabetically() {
+      state.horses.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' }));
+    }
 
     // ==================== HELPERS CATALOGUE & COUVRE-COU ====================
     function getRugById(id) {
@@ -1010,9 +1092,11 @@
     function applyParsedPayload(parsed) {
       if (!parsed || typeof parsed !== 'object') return;
       if (parsed.location) state.location = parsed.location;
+      state.hiddenBuiltInRugs = Array.isArray(parsed.hiddenBuiltInRugs) ? parsed.hiddenBuiltInRugs : [];
       if (Array.isArray(parsed.rugCatalog) && parsed.rugCatalog.length > 0) {
         const customItems = parsed.rugCatalog.filter(r => !r.builtIn);
-        state.rugCatalog = [...DEFAULT_RUG_CATALOG, ...customItems].map(r => {
+        const visibleBuiltIns = DEFAULT_RUG_CATALOG.filter(r => !state.hiddenBuiltInRugs.includes(r.id));
+        state.rugCatalog = [...visibleBuiltIns, ...customItems].map(r => {
           let nt = r.defaultNeckType || 'none';
           if (nt === 'removable') nt = 'detachable';
           if (nt === 'integrated') nt = 'fixed';
@@ -1024,6 +1108,7 @@
       } else if (Array.isArray(parsed.horses)) {
         state.horses = [];
       }
+      sortHorsesAlphabetically();
       const horseZones = state.horses.map(h => h.zone).filter(Boolean);
       const savedZones = Array.isArray(parsed.zones) ? parsed.zones : ['Grand Pré', 'Écurie Principale', 'Paddocks Haut'];
       state.zones = [...new Set([...savedZones, ...horseZones])];
@@ -1091,6 +1176,7 @@
         zones: state.zones,
         breeds: state.breeds,
         rugCatalog: state.rugCatalog,
+        hiddenBuiltInRugs: state.hiddenBuiltInRugs,
         updatedAt: Date.now(),
         updatedBy: cloudUser ? cloudUser.uid : 'local'
       };
@@ -1174,12 +1260,15 @@
           applyParsedPayload(parsed);
         } else {
           state.horses = JSON.parse(JSON.stringify(DEFAULT_HORSES));
+          sortHorsesAlphabetically();
           state.zones = ['Grand Pré', 'Écurie Principale', 'Paddocks Haut'];
           state.breeds = [...DEFAULT_BREEDS];
+          state.hiddenBuiltInRugs = [];
           state.rugCatalog = [...DEFAULT_RUG_CATALOG];
         }
       } catch (e) {
         state.horses = JSON.parse(JSON.stringify(DEFAULT_HORSES));
+        sortHorsesAlphabetically();
       }
       const locEl = document.getElementById('location-label');
       if (locEl) locEl.textContent = state.location.name;
@@ -1188,6 +1277,7 @@
 
     function saveState() {
       if (!isTeamUnlocked) return;
+      sortHorsesAlphabetically();
       syncZones();
       localStorage.setItem(getActiveStorageKey(), JSON.stringify(buildSerializablePayload()));
       updateCounts();
@@ -1198,16 +1288,6 @@
       const horseZones = state.horses.map(h => h.zone).filter(Boolean);
       state.zones = [...new Set([...state.zones, ...horseZones])];
       if (state.zones.length === 0) state.zones = ['Grand Pré'];
-    }
-
-    function resetDemoData() {
-      state.horses = JSON.parse(JSON.stringify(DEFAULT_HORSES));
-      state.zones = ['Grand Pré', 'Écurie Principale', 'Paddocks Haut'];
-      state.breeds = [...DEFAULT_BREEDS];
-      state.rugCatalog = [...DEFAULT_RUG_CATALOG];
-      saveState();
-      renderAll();
-      showToast('Chevaux et catalogue de démonstration restaurés', '↺');
     }
 
     function updateCounts() {
@@ -1419,13 +1499,30 @@
 
       if (effWeather.isShelteredBox) {
         reasonParts.push(`Box abrité (+4°C → ${effWeather.tempRef}°C eq.)`);
-        if (effWeather.tempRef <= (-2 + thermalOffset)) {
+        if (horse.coat === 'tonte_integrale') {
+          if (effWeather.tempRef <= 2) {
+            targetGrams = 300;
+            reasonParts.push('nuit très froide au box (tondu intégral)');
+          } else if (effWeather.tempRef <= 7) {
+            targetGrams = 200;
+            reasonParts.push('nuit fraîche au box (tondu intégral)');
+          } else if (effWeather.tempRef <= 12) {
+            targetGrams = 100;
+            reasonParts.push('maintien thermique au box (tondu intégral)');
+          } else if (effWeather.tempRef <= 16) {
+            targetGrams = 0;
+            reasonParts.push('chemise légère (tondu intégral)');
+          } else {
+            targetGrams = null;
+            reasonParts.push('température douce au box');
+          }
+        } else if (effWeather.tempRef <= (-2 + thermalOffset)) {
           targetGrams = 200;
           reasonParts.push('nuit froide au box');
         } else if (effWeather.tempRef <= (3 + thermalOffset)) {
           targetGrams = 100;
           reasonParts.push('maintien thermique nocturne');
-        } else if (thermalOffset >= 6 && effWeather.tempRef <= 10) {
+        } else if (thermalOffset >= 4 && effWeather.tempRef <= 11) {
           targetGrams = 0;
           reasonParts.push('chemise légère pour cheval tondu');
         } else {
@@ -1433,8 +1530,31 @@
           reasonParts.push('température douce au box');
         }
       } else {
-        if (isColdWet || isDryCold) {
+        if (horse.coat === 'tonte_integrale') {
+          if (effWeather.tempRef <= -4) {
+            targetGrams = 400;
+            reasonParts.push(`grand froid (${effWeather.tempRef}°C, tondu intégral)`);
+          } else if (effWeather.tempRef <= 0) {
+            targetGrams = 300;
+            reasonParts.push(`gel / froid vif (${effWeather.tempRef}°C, tondu intégral)`);
+          } else if (effWeather.tempRef <= 5) {
+            targetGrams = 200;
+            reasonParts.push(isWetRain ? `froid humide (${effWeather.tempRef}°C, ${effWeather.rainSum} mm, tondu intégral)` : `froid (${effWeather.tempRef}°C, tondu intégral)`);
+          } else if (effWeather.tempRef <= 10 || isWetRain || isStrongWind) {
+            targetGrams = 100;
+            reasonParts.push(`frais/humide (${effWeather.tempRef}°C, tondu intégral)`);
+          } else if (effWeather.tempRef <= 14) {
+            targetGrams = 0;
+            reasonParts.push(`protection légère (${effWeather.tempRef}°C, tondu intégral)`);
+          } else {
+            targetGrams = null;
+            reasonParts.push(`sec et doux (${effWeather.tempRef}°C)`);
+          }
+        } else if (isColdWet || isDryCold) {
           if (effWeather.tempRef <= (-5 + thermalOffset)) {
+            targetGrams = 300;
+            reasonParts.push(`froid intense (${effWeather.tempRef}°C)`);
+          } else if (effWeather.tempRef <= (-1 + thermalOffset)) {
             targetGrams = 200;
             reasonParts.push(`froid marqué (${effWeather.tempRef}°C)`);
           } else {
@@ -1442,11 +1562,11 @@
             reasonParts.push(isWetRain ? `froid humide (${effWeather.tempRef}°C, ${effWeather.rainSum} mm)` : `froid sec (${effWeather.tempRef}°C)`);
           }
         } else if (isWetRain || isStrongWind) {
-          targetGrams = 0;
+          targetGrams = thermalOffset >= 4 ? 100 : 0;
           if (isWetRain) reasonParts.push(`pluie (${effWeather.rainSum} mm)`);
           if (isStrongWind) reasonParts.push(`vent (${effWeather.windMax} km/h, raf. ${effWeather.gustsMax})`);
         } else {
-          if (thermalOffset >= 6 && effWeather.tempRef <= 9) {
+          if (thermalOffset >= 4 && effWeather.tempRef <= 10) {
             targetGrams = 0;
             reasonParts.push(`cheval tondu (${effWeather.tempRef}°C)`);
           } else {
@@ -1457,7 +1577,7 @@
       }
 
       if (horse.maxChangesPerDay === 0 && dayObj.day.tempPeak >= 14 && targetGrams !== null && targetGrams >= 100) {
-        targetGrams = 0;
+        targetGrams = horse.coat === 'tonte_integrale' ? 100 : 0;
         reasonParts.push(`ajusté au pic de ${dayObj.day.tempPeak}°C l'après-midi`);
       }
 
@@ -1703,7 +1823,11 @@
       }));
 
       const priority = { alert: 0, change: 1, ok: 2 };
-      evaluated.sort((a, b) => priority[a.rec.status] - priority[b.rec.status]);
+      evaluated.sort((a, b) => {
+        const pDiff = priority[a.rec.status] - priority[b.rec.status];
+        if (pDiff !== 0) return pDiff;
+        return (a.horse.name || '').localeCompare(b.horse.name || '', 'fr', { sensitivity: 'base' });
+      });
 
       const actionCount = evaluated.filter(e => e.rec.needsChange || e.rec.status === 'alert').length;
       document.getElementById('badge-actions').textContent = actionCount;
@@ -1796,6 +1920,7 @@
     function applyRecommendation(horseId, newRugId, attachNeck) {
       const horse = state.horses.find(h => h.id === horseId);
       if (!horse) return;
+      recordUndoSnapshot(`Changement pour ${horse.name}`);
       horse.currentRug = newRugId;
       const neckType = getHorseNeckType(horse, newRugId);
       horse.currentNeckAttached = neckType === 'fixed' ? true : (neckType === 'detachable' ? Boolean(attachNeck) : false);
@@ -1803,35 +1928,36 @@
       renderTournee();
       renderHorsesList();
       const label = formatEquipmentLabel(getRugById(newRugId), horse.currentNeckAttached, horse);
-      showToast(`${horse.name} équipé : ${label}`, '✅');
+      showToast(`${horse.name} équipé : ${label}`, '✅', true);
     }
 
     function validateAllChanges() {
       const dayObj = state.forecastDays[state.selectedDayIndex];
       const zoneFilter = document.getElementById('zone-filter').value;
-      let count = 0;
-      state.horses.forEach(h => {
-        if (zoneFilter !== 'ALL' && h.zone !== zoneFilter) return;
-        const rec = computeHorseRecommendation(h, dayObj, state.selectedSlot);
-        if (rec.needsChange) {
+      const horsesToUpdate = state.horses.filter(h => {
+        if (zoneFilter !== 'ALL' && h.zone !== zoneFilter) return false;
+        return computeHorseRecommendation(h, dayObj, state.selectedSlot).needsChange;
+      });
+      if (horsesToUpdate.length > 0) {
+        recordUndoSnapshot(`Validation de ${horsesToUpdate.length} changement(s)`);
+        horsesToUpdate.forEach(h => {
+          const rec = computeHorseRecommendation(h, dayObj, state.selectedSlot);
           h.currentRug = rec.recommendedRugId;
           const nt = getHorseNeckType(h, rec.recommendedRugId);
           h.currentNeckAttached = nt === 'fixed' ? true : (nt === 'detachable' ? Boolean(rec.recommendNeck) : false);
-          count++;
-        }
-      });
-      if (count > 0) {
+        });
         saveState();
         renderTournee();
         renderHorsesList();
-        showToast(`${count} ${count > 1 ? 'chevaux' : 'cheval'} mis à jour !`, '🎉');
+        showToast(`${horsesToUpdate.length} ${horsesToUpdate.length > 1 ? 'chevaux' : 'cheval'} mis à jour !`, '🎉', true);
       }
     }
 
     // ==================== ONGLET 2 : LISTE DES CHEVAUX ====================
     function renderHorsesList() {
       const container = document.getElementById('horses-list-container');
-      container.innerHTML = state.horses.map(horse => {
+      const sortedHorses = [...state.horses].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' }));
+      container.innerHTML = sortedHorses.map(horse => {
         const wardrobePills = horse.wardrobe.map(rugId => {
           const rugObj = getRugById(rugId);
           const isDrying = horse.dryingRugs.includes(rugId);
@@ -1932,16 +2058,17 @@
     function toggleDryingRug(horseId, rugId) {
       const horse = state.horses.find(h => h.id === horseId);
       if (!horse) return;
+      recordUndoSnapshot(`Séchage couverture (${horse.name})`);
       if (horse.dryingRugs.includes(rugId)) {
         horse.dryingRugs = horse.dryingRugs.filter(r => r !== rugId);
-        showToast(`${getRugById(rugId).name} sèche et disponible`, '☀️');
+        showToast(`${getRugById(rugId).name} sèche et disponible`, '☀️', true);
       } else {
         horse.dryingRugs.push(rugId);
         if (horse.currentRug === rugId) {
           horse.currentRug = BARE_ID;
           horse.currentNeckAttached = false;
         }
-        showToast(`${getRugById(rugId).name} marquée au séchage`, '💧');
+        showToast(`${getRugById(rugId).name} marquée au séchage`, '💧', true);
       }
       saveState();
       renderHorsesList();
@@ -1953,28 +2080,33 @@
       if (!horse) return;
       const nt = getHorseNeckType(horse, horse.currentRug);
       if (nt !== 'detachable') return;
+      recordUndoSnapshot(`Couvre-cou de ${horse.name}`);
       horse.currentNeckAttached = !horse.currentNeckAttached;
       saveState();
       renderHorsesList();
       renderTournee();
-      showToast(horse.currentNeckAttached ? 'Couvre-cou attaché' : 'Couvre-cou retiré', '🧣');
+      showToast(horse.currentNeckAttached ? 'Couvre-cou attaché' : 'Couvre-cou retiré', '🧣', true);
     }
 
     function toggleHorseWet(horseId) {
       const horse = state.horses.find(h => h.id === horseId);
       if (!horse) return;
+      recordUndoSnapshot(`État poil de ${horse.name}`);
       horse.isWet = !horse.isWet;
       saveState();
       renderHorsesList();
       renderTournee();
-      showToast(horse.isWet ? `${horse.name} signalé(e) mouillé(e)` : `${horse.name} est sec/sèche`, horse.isWet ? '⚠️' : '✓');
+      showToast(horse.isWet ? `${horse.name} signalé(e) mouillé(e)` : `${horse.name} est sec/sèche`, horse.isWet ? '⚠️' : '✓', true);
     }
 
     function deleteHorse(horseId) {
+      const horse = state.horses.find(h => h.id === horseId);
+      if (!horse) return;
+      recordUndoSnapshot(`Suppression de ${horse.name}`);
       state.horses = state.horses.filter(h => h.id !== horseId);
       saveState();
       renderAll();
-      showToast('Cheval supprimé', '🗑️');
+      showToast(`${horse.name} supprimé(e)`, '🗑️', true);
     }
 
     // ==================== GESTION DU CATALOGUE DE COUVERTURES ====================
@@ -1999,7 +2131,7 @@
       const renderGroup = (title, items) => `
         <div class="space-y-1.5">
           <div class="text-xs font-extrabold uppercase tracking-wider text-gray-500 pt-1">${title}</div>
-          ${items.map(r => {
+          ${items.length === 0 ? `<div class="text-xs text-gray-400 italic py-1">Aucune couverture dans cette catégorie.</div>` : items.map(r => {
             const ntLabel = r.defaultNeckType === 'fixed' ? ' • 🧣 Fixe' : r.defaultNeckType === 'detachable' ? ' • 🧣 Amovible' : '';
             return `
               <div class="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
@@ -2007,10 +2139,7 @@
                   <span class="text-sm font-bold text-gray-900">${escapeHtml(r.name)}</span>
                   <span class="text-xs text-gray-500 ml-2">${r.grams}g${ntLabel}</span>
                 </div>
-                ${r.builtIn
-                  ? `<span class="text-[11px] text-gray-400 font-medium">Standard</span>`
-                  : `<button type="button" onclick="deleteCatalogItem('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Supprimer</button>`
-                }
+                <button type="button" onclick="deleteCatalogItem('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Supprimer</button>
               </div>
             `;
           }).join('')}
@@ -2028,16 +2157,23 @@
       const defaultNeckType = document.getElementById('cat-rug-neck').value;
       if (!name) return;
 
+      recordUndoSnapshot(`Ajout couverture « ${name} »`);
       const newId = 'custom_' + Date.now();
       state.rugCatalog.push({ id: newId, name, grams, usage, defaultNeckType, isDryingSheet: false, builtIn: false });
       document.getElementById('cat-rug-name').value = '';
       document.getElementById('cat-rug-grams').value = '0';
       saveState();
       renderCatalogList();
-      showToast(`Modèle « ${name} » ajouté au catalogue`, '🧥');
+      showToast(`Modèle « ${name} » ajouté au catalogue`, '🧥', true);
     }
 
     function deleteCatalogItem(rugId) {
+      const targetRug = state.rugCatalog.find(r => r.id === rugId);
+      if (!targetRug) return;
+      recordUndoSnapshot(`Suppression couverture « ${targetRug.name} »`);
+      if (targetRug.builtIn && !state.hiddenBuiltInRugs.includes(rugId)) {
+        state.hiddenBuiltInRugs.push(rugId);
+      }
       state.rugCatalog = state.rugCatalog.filter(r => r.id !== rugId);
       state.horses.forEach(h => {
         h.wardrobe = h.wardrobe.filter(id => id !== rugId);
@@ -2051,7 +2187,7 @@
       saveState();
       renderCatalogList();
       renderAll();
-      showToast('Modèle supprimé du catalogue', '🗑️');
+      showToast(`« ${targetRug.name} » supprimée`, '🗑️', true);
     }
 
     function toggleInlineRugCreator() {
@@ -2069,6 +2205,7 @@
       const defaultNeckType = document.getElementById('inline-rug-neck').value;
       if (!name) return;
 
+      recordUndoSnapshot(`Création couverture « ${name} »`);
       const newId = 'custom_' + Date.now();
       state.rugCatalog.push({ id: newId, name, grams, usage, defaultNeckType, isDryingSheet: false, builtIn: false });
       saveState();
@@ -2084,7 +2221,7 @@
       document.getElementById('inline-rug-name').value = '';
       document.getElementById('inline-rug-grams').value = '0';
       document.getElementById('inline-rug-creator').classList.add('hidden');
-      showToast(`« ${name} » créée et ajoutée à l'armoire`, '🧥');
+      showToast(`« ${name} » créée et ajoutée à l'armoire`, '🧥', true);
     }
 
     // ==================== GESTION DES ZONES, RACES & ÂGES ====================
@@ -2216,17 +2353,19 @@
         showToast('Cette zone existe déjà', '⚠️');
         return;
       }
+      recordUndoSnapshot(`Ajout zone « ${val} »`);
       state.zones.push(val);
       input.value = '';
       saveState();
       renderZonesManagerList();
-      showToast(`Zone « ${val} » créée`, '📍');
+      showToast(`Zone « ${val} » créée`, '📍', true);
     }
 
     function renameZone(idx, newNameRaw) {
       const newName = newNameRaw.trim();
       const oldName = state.zones[idx];
       if (!newName || newName === oldName) return;
+      recordUndoSnapshot(`Renommage zone « ${oldName} »`);
       state.zones[idx] = newName;
       state.horses.forEach(h => {
         if (h.zone === oldName) h.zone = newName;
@@ -2234,16 +2373,17 @@
       state.zones = [...new Set(state.zones)];
       saveState();
       renderZonesManagerList();
-      showToast(`Zone renommée en « ${newName} »`, '✏️');
+      showToast(`Zone renommée en « ${newName} »`, '✏️', true);
     }
 
     function deleteZone(idx) {
       const zoneName = state.zones[idx];
       if (state.horses.some(h => h.zone === zoneName)) return;
+      recordUndoSnapshot(`Suppression zone « ${zoneName} »`);
       state.zones.splice(idx, 1);
       saveState();
       renderZonesManagerList();
-      showToast(`Zone « ${zoneName} » supprimée`, '🗑️');
+      showToast(`Zone « ${zoneName} » supprimée`, '🗑️', true);
     }
 
     // ==================== MODALS VILLE & FICHE CHEVAL ====================
@@ -2497,15 +2637,19 @@
 
       if (id) {
         const idx = state.horses.findIndex(h => h.id === id);
-        if (idx !== -1) state.horses[idx] = horseData;
+        if (idx !== -1) {
+          recordUndoSnapshot(`Modification de ${horseData.name}`);
+          state.horses[idx] = horseData;
+        }
       } else {
+        recordUndoSnapshot(`Création de ${horseData.name}`);
         state.horses.push(horseData);
       }
 
       saveState();
       closeHorseModal();
       renderAll();
-      showToast(`Fiche de ${horseData.name} enregistrée`, '✅');
+      showToast(`Fiche de ${horseData.name} enregistrée`, '✅', true);
     }
 
     // ==================== UTILITAIRES ====================
@@ -2547,20 +2691,29 @@
     }
 
     let toastTimer = null;
-    function showToast(msg, icon = '✅') {
+    function showToast(msg, icon = '✅', allowUndo = false) {
       const toast = document.getElementById('toast');
+      const undoBtn = document.getElementById('toast-undo-btn');
       document.getElementById('toast-msg').textContent = msg;
       document.getElementById('toast-icon').textContent = icon;
+      if (undoBtn) {
+        if (allowUndo && undoStack.length > 0) {
+          undoBtn.classList.remove('hidden');
+        } else {
+          undoBtn.classList.add('hidden');
+        }
+      }
       toast.classList.remove('translate-y-20', 'opacity-0');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toast.classList.add('translate-y-20', 'opacity-0');
-      }, 2600);
+      }, allowUndo ? 4500 : 2600);
     }
 
     // ==================== DÉMARRAGE ====================
     initPinState();
     loadState();
+    updateUndoButtonUI();
     renderAll();
     fetchWeather();
     initTeamSync();
