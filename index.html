@@ -245,7 +245,7 @@
         <div class="pt-4 border-t border-sand-200 space-y-3">
           <div>
             <div class="font-bold text-sm text-gray-900">🔐 Définir le nom de l'écurie et son code secret</div>
-            <p class="text-xs text-gray-500 mt-0.5">C'est vous qui choisissez le nom (identifiant) de votre écurie et le code secret. Partagez ces deux informations uniquement à votre équipe pour synchroniser vos téléphones.</p>
+            <p class="text-xs text-gray-500 mt-0.5">C'est vous qui choisissez le nom (identifiant) de votre écurie et le code secret. Partagez ces deux informations uniquement à votre équipe.</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
             <div>
@@ -259,6 +259,24 @@
             <button type="button" onclick="updateTeamPinFromSettings()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition">
               Enregistrer l'accès écurie
             </button>
+          </div>
+        </div>
+
+        <!-- Réglage de la synchronisation Cloud entre téléphones -->
+        <div class="pt-4 border-t border-sand-200 space-y-3">
+          <div>
+            <div class="font-bold text-sm text-gray-900">☁️ Synchronisation entre les téléphones de l'équipe</div>
+            <p class="text-xs text-gray-500 mt-0.5">Votre projet Firebase est déjà intégré par défaut. Vous pouvez personnaliser la configuration JSON ci-dessous si besoin.</p>
+          </div>
+          <div class="space-y-2">
+            <label for="settings-firebase-input" class="block text-[11px] font-bold text-gray-600 uppercase">Configuration Firebase (JSON)</label>
+            <textarea id="settings-firebase-input" rows="3" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="cloud-diag-text" class="text-xs text-gray-500">Initialisation de la base cloud...</span>
+              <button type="button" onclick="saveFirebaseConfigFromSettings()" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-xs transition">
+                Activer la synchro cloud
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -567,7 +585,6 @@
     const BARE_ITEM = { id: BARE_ID, name: 'À poil', grams: 0, usage: 'both', defaultNeckType: 'none', isDryingSheet: false, builtIn: true };
 
     const DEFAULT_RUG_CATALOG = [
-      // Extérieur (Imperméables / Turnout)
       { id: 'out_0', name: 'Imperméable 0g', grams: 0, usage: 'outdoor', defaultNeckType: 'none', isDryingSheet: false, builtIn: true },
       { id: 'out_0_combo', name: 'Imperméable 0g Combo', grams: 0, usage: 'outdoor', defaultNeckType: 'fixed', isDryingSheet: false, builtIn: true },
       { id: 'out_50', name: 'Imperméable 50g', grams: 50, usage: 'outdoor', defaultNeckType: 'none', isDryingSheet: false, builtIn: true },
@@ -578,7 +595,6 @@
       { id: 'out_200_combo', name: 'Imperméable 200g Combo', grams: 200, usage: 'outdoor', defaultNeckType: 'fixed', isDryingSheet: false, builtIn: true },
       { id: 'out_300', name: 'Imperméable 300g', grams: 300, usage: 'outdoor', defaultNeckType: 'none', isDryingSheet: false, builtIn: true },
       { id: 'out_400', name: 'Imperméable 400g', grams: 400, usage: 'outdoor', defaultNeckType: 'none', isDryingSheet: false, builtIn: true },
-      // Box / Écurie uniquement (Chemises, Polaire, Couvertures d'écurie)
       { id: 'stb_0', name: 'Chemise écurie 0g', grams: 0, usage: 'stable', defaultNeckType: 'none', isDryingSheet: false, builtIn: true },
       { id: 'stb_fleece', name: 'Polaire / Séchante', grams: 50, usage: 'stable', defaultNeckType: 'none', isDryingSheet: true, builtIn: true },
       { id: 'stb_100', name: 'Couverture écurie 100g', grams: 100, usage: 'stable', defaultNeckType: 'none', isDryingSheet: false, builtIn: true },
@@ -616,10 +632,7 @@
         condition: 'standard',
         maxChangesPerDay: 1,
         wardrobe: ['out_0', 'out_100'],
-        neckTypes: {
-          out_0: 'none',
-          out_100: 'detachable'
-        },
+        neckTypes: { out_0: 'none', out_100: 'detachable' },
         dryingRugs: [],
         currentRug: BARE_ID,
         currentNeckAttached: false,
@@ -637,12 +650,7 @@
         condition: 'standard',
         maxChangesPerDay: 2,
         wardrobe: ['out_100', 'out_200_combo', 'stb_0', 'stb_150'],
-        neckTypes: {
-          out_100: 'detachable',
-          out_200_combo: 'fixed',
-          stb_0: 'none',
-          stb_150: 'none'
-        },
+        neckTypes: { out_100: 'detachable', out_200_combo: 'fixed', stb_0: 'none', stb_150: 'none' },
         dryingRugs: [],
         currentRug: 'stb_0',
         currentNeckAttached: false,
@@ -660,11 +668,7 @@
         condition: 'standard',
         maxChangesPerDay: 1,
         wardrobe: ['out_0', 'out_100', 'out_200_combo'],
-        neckTypes: {
-          out_0: 'none',
-          out_100: 'detachable',
-          out_200_combo: 'fixed'
-        },
+        neckTypes: { out_0: 'none', out_100: 'detachable', out_200_combo: 'fixed' },
         dryingRugs: [],
         currentRug: 'out_100',
         currentNeckAttached: false,
@@ -682,9 +686,7 @@
         condition: 'rustique',
         maxChangesPerDay: 0,
         wardrobe: ['out_0'],
-        neckTypes: {
-          out_0: 'none'
-        },
+        neckTypes: { out_0: 'none' },
         dryingRugs: [],
         currentRug: BARE_ID,
         currentNeckAttached: false,
@@ -702,11 +704,7 @@
         condition: 'sensible',
         maxChangesPerDay: 2,
         wardrobe: ['out_0', 'out_150', 'stb_100'],
-        neckTypes: {
-          out_0: 'none',
-          out_150: 'detachable',
-          stb_100: 'none'
-        },
+        neckTypes: { out_0: 'none', out_150: 'detachable', stb_100: 'none' },
         dryingRugs: [],
         currentRug: BARE_ID,
         currentNeckAttached: false,
@@ -719,9 +717,18 @@
     const PIN_STORAGE_KEY = 'tournee_couvertures_team_pin_v2';
     const STABLE_STORAGE_KEY = 'tournee_couvertures_stable_id_v2';
     const PIN_UNLOCKED_KEY = 'tournee_couvertures_pin_unlocked_v2';
+    const FIREBASE_CFG_STORAGE_KEY = 'tournee_couvertures_firebase_cfg_v1';
     const DEFAULT_TEAM_PIN = '1234';
     const DEFAULT_STABLE_ID = 'ecurie-principale';
     const SHARED_COLLECTION = 'stable_tours';
+    const EMBEDDED_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAOHz1FylKjT8yawTf70gLU70D8HlJyNBw",
+      authDomain: "tournee-couvertures.firebaseapp.com",
+      projectId: "tournee-couvertures",
+      storageBucket: "tournee-couvertures.firebasestorage.app",
+      messagingSenderId: "667527845703",
+      appId: "1:667527845703:web:20c95930a9cae680dc9e62"
+    };
 
     // ==================== ÉTAT GLOBAL ====================
     let state = {
@@ -786,7 +793,21 @@
       return rugObj.name;
     }
 
-    // ==================== ACCÈS PAR ÉCURIE & CODE SECRET ====================
+    // ==================== INDICATEUR DE SYNCHRO & ACCÈS PAR ÉCURIE ====================
+    function setSyncIndicator(status, text) {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-label');
+      if (label) label.textContent = text;
+      if (!dot) return;
+      dot.className = 'w-2 h-2 rounded-full ' + (
+        status === 'live'
+          ? 'bg-emerald-400'
+          : status === 'saving'
+            ? 'bg-sky-400 animate-pulse'
+            : 'bg-amber-400'
+      );
+    }
+
     function getSanitizedPinDocId(stableValue, pinValue) {
       const cleanStable = String(stableValue || DEFAULT_STABLE_ID).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
       const cleanPin = String(pinValue || DEFAULT_TEAM_PIN).trim().replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -802,47 +823,42 @@
       const savedPin = localStorage.getItem(PIN_STORAGE_KEY);
       stableId = savedStable && savedStable.trim() ? savedStable.trim() : DEFAULT_STABLE_ID;
       teamPin = savedPin && savedPin.trim() ? savedPin.trim() : DEFAULT_TEAM_PIN;
-      const unlockedSaved = localStorage.getItem(PIN_UNLOCKED_KEY) === 'true';
-      isTeamUnlocked = unlockedSaved;
+      isTeamUnlocked = localStorage.getItem(PIN_UNLOCKED_KEY) === 'true';
 
       const settingsPinInput = document.getElementById('settings-pin-input');
       const settingsStableInput = document.getElementById('settings-stable-input');
+      const settingsFbInput = document.getElementById('settings-firebase-input');
       if (settingsPinInput) settingsPinInput.value = teamPin;
       if (settingsStableInput) settingsStableInput.value = stableId;
+      if (settingsFbInput) {
+        settingsFbInput.value = localStorage.getItem(FIREBASE_CFG_STORAGE_KEY) || '';
+      }
 
       updatePinGateVisibility();
     }
 
-    function updatePinGateVisibility() {
-      const gate = document.getElementById('pin-gate-modal');
-      const errEl = document.getElementById('pin-gate-error');
-      const inputEl = document.getElementById('pin-gate-input');
-      const stableInputEl = document.getElementById('pin-gate-stable-input');
-      const settingsPinInput = document.getElementById('settings-pin-input');
-      const settingsStableInput = document.getElementById('settings-stable-input');
+    async function updateTeamPinFromSettings() {
+      const stableInput = document.getElementById('settings-stable-input');
+      const pinInput = document.getElementById('settings-pin-input');
+      const nextStable = (stableInput?.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      const nextPin = (pinInput?.value || '').trim();
 
-      if (settingsPinInput && document.activeElement !== settingsPinInput) {
-        settingsPinInput.value = teamPin;
-      }
-      if (settingsStableInput && document.activeElement !== settingsStableInput) {
-        settingsStableInput.value = stableId;
+      if (nextStable.length < 2 || nextPin.length < 3) {
+        showToast('Nom (2 car. min.) et code (3 car. min.) requis', '⚠️');
+        return;
       }
 
-      if (!gate) return;
-      if (isTeamUnlocked) {
-        gate.classList.add('hidden');
-        gate.classList.remove('flex');
-      } else {
-        if (errEl) errEl.classList.add('hidden');
-        if (inputEl) inputEl.value = '';
-        if (stableInputEl) stableInputEl.value = stableId !== DEFAULT_STABLE_ID ? stableId : '';
-        gate.classList.remove('hidden');
-        gate.classList.add('flex');
-        setTimeout(() => {
-          if (stableInputEl && !stableInputEl.value.trim()) stableInputEl.focus();
-          else if (inputEl) inputEl.focus();
-        }, 50);
-      }
+      stableId = nextStable;
+      teamPin = nextPin;
+      if (stableInput) stableInput.value = stableId;
+      localStorage.setItem(STABLE_STORAGE_KEY, stableId);
+      localStorage.setItem(PIN_STORAGE_KEY, teamPin);
+      isTeamUnlocked = true;
+      localStorage.setItem(PIN_UNLOCKED_KEY, 'true');
+
+      saveState();
+      await attachTeamCloudDocument();
+      showToast(`Accès enregistré pour « ${stableId} »`, '🔐');
     }
 
     async function submitPinGate(e) {
@@ -862,12 +878,18 @@
         return;
       }
 
+      if (errEl) errEl.classList.add('hidden');
       stableId = enteredStable;
       teamPin = enteredPin;
       localStorage.setItem(STABLE_STORAGE_KEY, stableId);
       localStorage.setItem(PIN_STORAGE_KEY, teamPin);
       isTeamUnlocked = true;
       localStorage.setItem(PIN_UNLOCKED_KEY, 'true');
+
+      const settingsPinInput = document.getElementById('settings-pin-input');
+      const settingsStableInput = document.getElementById('settings-stable-input');
+      if (settingsPinInput) settingsPinInput.value = teamPin;
+      if (settingsStableInput) settingsStableInput.value = stableId;
 
       loadState();
       renderAll();
@@ -889,45 +911,99 @@
       updatePinGateVisibility();
     }
 
-    async function updateTeamPinFromSettings() {
-      const inputEl = document.getElementById('settings-pin-input');
-      const stableInputEl = document.getElementById('settings-stable-input');
-      const nextStable = (stableInputEl?.value || stableId).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-      const nextPin = (inputEl?.value || '').trim();
-
-      if (!nextStable || nextStable.length < 2) {
-        showToast("Choisissez un nom d'écurie (2 caractères minimum)", '⚠️');
-        return;
+    function updatePinGateVisibility() {
+      const gate = document.getElementById('pin-gate-modal');
+      if (!gate) return;
+      if (isTeamUnlocked) {
+        gate.classList.add('hidden');
+        gate.classList.remove('flex');
+      } else {
+        gate.classList.remove('hidden');
+        gate.classList.add('flex');
+        const stableInput = document.getElementById('pin-gate-stable-input');
+        const pinInput = document.getElementById('pin-gate-input');
+        if (stableInput) stableInput.value = stableId;
+        if (pinInput) pinInput.value = '';
       }
-      if (!nextPin || nextPin.length < 3) {
-        showToast("Choisissez un code secret d'au moins 3 caractères", '⚠️');
-        return;
-      }
-
-      stableId = nextStable;
-      teamPin = nextPin;
-      localStorage.setItem(STABLE_STORAGE_KEY, stableId);
-      localStorage.setItem(PIN_STORAGE_KEY, teamPin);
-      isTeamUnlocked = true;
-      localStorage.setItem(PIN_UNLOCKED_KEY, 'true');
-
-      saveState();
-      updatePinGateVisibility();
-      await attachTeamCloudDocument();
-      showToast(`Accès « ${stableId} » enregistré`, '🔐');
     }
 
-    function setSyncIndicator(statusType, text) {
-      const dot = document.getElementById('sync-dot');
-      const label = document.getElementById('sync-label');
-      if (!dot || !label) return;
-      label.textContent = text;
-      if (statusType === 'live') {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-      } else if (statusType === 'saving') {
-        dot.className = 'w-2 h-2 rounded-full bg-sky-300';
-      } else {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+    function getStoredFirebaseConfigString() {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) return __firebase_config;
+      const raw = localStorage.getItem(FIREBASE_CFG_STORAGE_KEY);
+      if (raw && raw.trim()) return raw.trim();
+      return JSON.stringify(EMBEDDED_FIREBASE_CONFIG);
+    }
+
+    async function saveFirebaseConfigFromSettings() {
+      const inputEl = document.getElementById('settings-firebase-input');
+      const diagEl = document.getElementById('cloud-diag-text');
+      const raw = (inputEl?.value || '').trim();
+      if (!raw) {
+        localStorage.removeItem(FIREBASE_CFG_STORAGE_KEY);
+        await initTeamSync();
+        showToast('Configuration par défaut rétablie', 'ℹ️');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed.apiKey || !parsed.projectId) {
+          throw new Error('apiKey ou projectId manquant');
+        }
+        localStorage.setItem(FIREBASE_CFG_STORAGE_KEY, JSON.stringify(parsed));
+        if (diagEl) diagEl.textContent = `Projet connecté : ${parsed.projectId} — synchronisation en cours...`;
+        await initTeamSync();
+        showToast('Synchronisation cloud activée !', '☁️');
+      } catch (e) {
+        if (diagEl) diagEl.textContent = 'Format JSON invalide (vérifiez apiKey et projectId).';
+        showToast('Configuration Firebase invalide', '⚠️');
+      }
+    }
+
+    async function initTeamSync() {
+      const diagEl = document.getElementById('cloud-diag-text');
+      try {
+        const rawConfig = getStoredFirebaseConfigString();
+        if (!rawConfig) {
+          setSyncIndicator('local', 'Local uniquement');
+          if (diagEl) diagEl.textContent = 'Aucune base cloud configurée : les modifs restent sur ce téléphone.';
+          return;
+        }
+
+        const firebaseConfig = JSON.parse(rawConfig);
+
+        const [{ initializeApp, getApps }, { getAuth, signInAnonymously, signInWithCustomToken }, { getFirestore }] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+        ]);
+
+        const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+        cloudAuth = getAuth(app);
+        cloudDb = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(cloudAuth, __initial_auth_token);
+        } else {
+          await signInAnonymously(cloudAuth);
+        }
+
+        cloudUser = cloudAuth.currentUser;
+        if (!cloudUser) {
+          setSyncIndicator('local', 'Local uniquement');
+          return;
+        }
+
+        if (diagEl) diagEl.textContent = `Connecté au cloud (${firebaseConfig.projectId}).`;
+
+        if (isTeamUnlocked) {
+          await attachTeamCloudDocument();
+        } else {
+          setSyncIndicator('local', 'Code requis');
+        }
+      } catch (err) {
+        cloudSyncEnabled = false;
+        setSyncIndicator('local', 'Local uniquement');
+        if (diagEl) diagEl.textContent = 'Connexion cloud impossible (vérifiez Firebase Auth anonyme & Firestore).';
       }
     }
 
@@ -959,48 +1035,6 @@
       const locEl = document.getElementById('location-label');
       if (locEl && state.location?.name) locEl.textContent = state.location.name;
       syncZones();
-    }
-
-    async function initTeamSync() {
-      try {
-        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-          setSyncIndicator('local', 'Mode local');
-          return;
-        }
-
-        const firebaseConfig = JSON.parse(__firebase_config);
-
-        const [{ initializeApp }, { getAuth, signInAnonymously, signInWithCustomToken }, { getFirestore }] = await Promise.all([
-          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
-          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
-          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
-        ]);
-
-        const app = initializeApp(firebaseConfig);
-        cloudAuth = getAuth(app);
-        cloudDb = getFirestore(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(cloudAuth, __initial_auth_token);
-        } else {
-          await signInAnonymously(cloudAuth);
-        }
-
-        cloudUser = cloudAuth.currentUser;
-        if (!cloudUser) {
-          setSyncIndicator('local', 'Mode local');
-          return;
-        }
-
-        if (isTeamUnlocked) {
-          await attachTeamCloudDocument();
-        } else {
-          setSyncIndicator('local', 'Code requis');
-        }
-      } catch (err) {
-        cloudSyncEnabled = false;
-        setSyncIndicator('local', 'Mode local');
-      }
     }
 
     async function attachTeamCloudDocument() {
